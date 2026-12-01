@@ -1,63 +1,36 @@
-const express = require('express');
-
-const router = express.Router();
+const router = require('express').Router();
 const renderTemplate = require('../lib/renderTemplate');
 const AllPosts = require('../views/AllElems');
-const { User, Post } = require('../../db/models');
+const { Post } = require('../../db/models');
+const { wrap, parseId } = require('../lib/http');
+const { readPost } = require('../lib/posts');
 
-router.get('/', async (req, res) => {
-  try {
-    const userName = req.session?.user.name;
-    const userId = req.session?.user.id;
-    const allPosts = await Post.findAll({ where: { userId }, order: [['createdAt', 'DESC']] });
-    renderTemplate(AllPosts, { userName, allPosts }, res);
-  } catch (error) {
-    console.log('Error ==>', error);
-  }
-});
+router.get('/', wrap(async (req, res) => {
+  const { id: userId, name: userName } = req.session.user;
+  const allPosts = await Post.findAll({
+    where: { userId }, order: [['createdAt', 'DESC'], ['id', 'DESC']], raw: true,
+  });
+  renderTemplate(AllPosts, { userName, allPosts }, res);
+}));
 
-router.post('/', async (req, res) => {
-  const userName = req.session.user.name;
-  const userId = req.session.user.id;
-  const { url, post } = req.body;
-  try {
-    if (url !== '' && post !== '') {
-      const newPost = await Post.create({
-        url, post, userName, userId,
-      });
-      const { id } = newPost;
-      const time = newPost.createdAt.toLocaleDateString();
-      res.json({
-        url, post, id, userName, time, posts: 'OK',
-      });
-    } else {
-      res.redirect('/');
-    }
-  } catch (error) {
-    console.log('Error ==>', error);
-  }
-});
+// Изменять и удалять можно только свои посты: чужой пост выглядит как отсутствующий.
+const ownPost = (req) => {
+  const id = parseId(req.params.postId);
+  return id ? { id, userId: req.session.user.id } : null;
+};
 
-router.delete('/:postId', async (req, res) => {
-  try {
-    await Post.destroy({ where: { id: req.params.postId } });
-    res.sendStatus(200);
-  } catch (error) {
-    console.log(error);
-  }
-});
+router.delete('/:postId', wrap(async (req, res) => {
+  const where = ownPost(req);
+  const removed = where ? await Post.destroy({ where }) : 0;
+  return res.sendStatus(removed ? 200 : 404);
+}));
 
-router.post('/:postId/update', async (req, res) => {
-  try {
-    const newPost = await Post.update(
-      { url: req.body.url, post: req.body.post },
-      { where: { id: req.params.postId } },
-    );
-
-    res.json(newPost);
-  } catch (error) {
-    console.log(error);
-  }
-});
+router.put('/:postId', wrap(async (req, res) => {
+  const fields = readPost(req.body);
+  if (!fields) return res.status(400).json({ error: 'Нужны текст и ссылка http(s) на картинку' });
+  const where = ownPost(req);
+  const [updated] = where ? await Post.update(fields, { where }) : [0];
+  return res.sendStatus(updated ? 200 : 404);
+}));
 
 module.exports = router;

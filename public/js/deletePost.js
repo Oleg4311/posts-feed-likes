@@ -1,17 +1,7 @@
-const post = document.querySelector('.container2');
-
-post.addEventListener('click', async (e) => {
-  if (e.target.name === 'remove-post') {
-    const div = e.target.closest('div');
-
-    const { id } = e.target;
-    const response = await fetch(`/allPosts/${id}`, {
-      method: 'delete',
-
-    });
-
-    if (response.status === 200) {
-      div.remove();
-    }
-  }
+document.querySelector('.feed').addEventListener('click', async (event) => {
+  const button = event.target.closest('.remove-post');
+  if (!button) return;
+  const card = button.closest('.post');
+  const response = await fetch(`/allPosts/${card.dataset.id}`, { method: 'DELETE' });
+  if (response.ok) card.remove();
 });

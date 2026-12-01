@@ -1,57 +1,43 @@
-const allthemes1 = document.querySelector('.container2');
-allthemes1.addEventListener('click', async (e) => {
-  if (e.target.name === 'update-post') {
-    const theme2 = e.target.closest('div');
+function buildEditForm(card) {
+  const form = document.createElement('form');
+  form.className = 'edit-form mt-3';
 
-    const { id } = e.target.parentNode;
+  const url = document.createElement('input');
+  url.type = 'url';
+  url.name = 'url';
+  url.required = true;
+  url.className = 'form-control mb-2';
+  url.value = card.querySelector('.post-image').getAttribute('src');
 
-    const titleHeader = document.getElementById(`post-photo-${id}`);
-    const textBody = document.getElementById(`post-text-${id}`);
-    const stupdbutton = document.getElementById(`button-edit-${id}`);
+  const post = document.createElement('textarea');
+  post.name = 'post';
+  post.required = true;
+  post.className = 'form-control mb-2';
+  post.value = card.querySelector('.post-text').textContent;
 
-    const title = titleHeader?.src;
-    const text = textBody?.textContent;
+  const submit = document.createElement('button');
+  submit.type = 'submit';
+  submit.className = 'btn btn-primary';
+  submit.textContent = 'Сохранить';
 
-    titleHeader.remove();
-    textBody.remove();
-    stupdbutton.remove();
-
-    const titleInput = document.createElement('input');
-    const textInput = document.createElement('textarea');
-    const buttonSubmit = document.createElement('button');
-
-    buttonSubmit.setAttribute('type', 'button');
-    buttonSubmit.setAttribute('id', 'button-submit');
-    buttonSubmit.setAttribute('name', 'newPost-submit');
-    buttonSubmit.innerText = 'Поменять';
-
-    titleInput.value = title;
-    titleInput.setAttribute('id', 'new-title');
-    textInput.value = text;
-    textInput.setAttribute('id', 'new-text');
-
-    theme2.insertAdjacentElement('beforeend', titleInput);
-    theme2.insertAdjacentElement('beforeend', textInput);
-    theme2.insertAdjacentElement('beforeend', buttonSubmit);
-  }
-  if (e.target.name === 'newPost-submit') {
-    const titleHeader = document.getElementById('new-title');
-    const textBody = document.getElementById('new-text');
-    const { id } = e.target.parentNode;
-
-    const response2 = await fetch(`/allPosts/${id}/update`, {
-      method: 'put',
-      headers: {
-        'Content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        url: titleHeader.value,
-        post: textBody.value,
-      }),
+  form.append(url, post, submit);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const response = await fetch(`/allPosts/${card.dataset.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.fromEntries(new FormData(form))),
     });
+    if (response.ok) window.location.reload();
+    else alert('Не удалось сохранить пост');
+  });
+  return form;
+}
 
-    if (response2.status === 200) {
-      window.location.href = '/allPosts';
-    }
-  }
+document.querySelector('.feed').addEventListener('click', (event) => {
+  const button = event.target.closest('.edit-post');
+  if (!button) return;
+  const card = button.closest('.post');
+  button.disabled = true;
+  card.querySelector('.card-body').append(buildEditForm(card));
 });

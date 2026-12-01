@@ -1,44 +1,28 @@
-// const express = require('express');
 const bcrypt = require('bcrypt');
 const router = require('express').Router();
 const renderTemplate = require('../lib/renderTemplate');
-
 const SignUp = require('../views/SignUp');
-
 const { User } = require('../../db/models');
+const { wrap, text } = require('../lib/http');
 
-router.get('/', async (req, res) => {
-  try {
-    renderTemplate(SignUp, {}, res);
-  } catch (error) {
-    console.log('Ошибка', error);
-  }
-});
+router.get('/', (req, res) => renderTemplate(SignUp, {}, res));
 
-router.post('/', async (req, res) => {
+router.post('/', wrap(async (req, res) => {
+  const name = text(req.body.name);
+  const email = text(req.body.email);
+  const password = String(req.body.password || '');
+  const fail = (status, error) => {
+    res.status(status);
+    return renderTemplate(SignUp, { error }, res);
+  };
+  if (!name || !email || !password) return fail(400, 'Заполните все поля');
   try {
-    const {
-      name, password, passwordAgain, email,
-    } = req.body;
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const findUser = await User.findOne({ where: { email } });
-    if (!findUser) {
-      await User.create({
-        name, password: hashedPassword, email, passwordAgain,
-      });
-      // req.session.username = newUser.name;
-      // req.session.user = {
-      //   id: newUser.id,
-      //   name: newUser.name,
-      // };
-      res.redirect('/');
-    } else {
-      // alert('Такой пользователь уже существует!');
-      res.json({ error: 'Такой пользователь уже зарегистрирован!' });
-    }
+    await User.create({ name, email, password: await bcrypt.hash(password, 10) });
   } catch (error) {
-    console.log('Ошибка', error);
+    if (error.name !== 'SequelizeUniqueConstraintError') throw error;
+    return fail(409, 'Пользователь с таким именем или email уже есть');
   }
-});
+  return res.redirect('/signin');
+}));
 
 module.exports = router;

@@ -1,60 +1,36 @@
-const express = require('express');
-
-const router = express.Router();
+const router = require('express').Router();
 const renderTemplate = require('../lib/renderTemplate');
 const Main = require('../views/Main');
 const { Post, Like } = require('../../db/models');
+const { requireAuth } = require('../middlewares/auth');
+const { wrap, parseId } = require('../lib/http');
+const { readPost } = require('../lib/posts');
 
-router.get('/', async (req, res) => {
-  try {
-    const userName = req.session?.username;
-    const userId = req.session.user?.id;
-    const allPosts = await Post.findAll({ where: {}, order: [['createdAt', 'DESC']] });
-    const likes = await Like.findAll();
-    renderTemplate(Main, {
-      userName, allPosts, likes, userId,
-    }, res);
-  } catch (error) {
-    console.log('Error ==>', error);
-  }
-});
+router.get('/', wrap(async (req, res) => {
+  const user = req.session.user;
+  const posts = await Post.findAll({ include: Like, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
+  const allPosts = posts.map((item) => ({
+    ...item.get({ plain: true }),
+    likes: item.Likes.length,
+    liked: item.Likes.some((like) => like.userId === user?.id),
+  }));
+  renderTemplate(Main, { userName: user?.name, allPosts }, res);
+}));
 
-router.post('/', async (req, res) => {
-  const userName = req.session.user.name;
-  const userId = req.session.user.id;
-  const likes = await Like.findAll();
-  const { url, post } = req.body;
-  try {
-    if (url !== '' && post !== '') {
-      const newPost = await Post.create({
-        url, post, userName, userId,
-      });
-      const { id } = newPost;
-      const postLike = likes.filter((elt) => elt.dataValues.postId === id);
-      const like = postLike.length;
-      const time = newPost.createdAt.toLocaleDateString();
-      res.json({
-        url, post, id, userName, time, like, posts: 'OK',
-      });
-    }// else {
-    //   res.redirect('/');
-    // }
-  } catch (error) {
-    console.log('Error ==>', error);
-  }
-});
+router.post('/', requireAuth, wrap(async (req, res) => {
+  const fields = readPost(req.body);
+  if (!fields) return res.status(400).json({ error: 'Нужны текст и ссылка http(s) на картинку' });
+  const { id: userId, name: userName } = req.session.user;
+  const created = await Post.create({ ...fields, userId, userName });
+  return res.status(201).json({ id: created.id });
+}));
 
-router.post('/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const userId = req.session?.user.id;
-    await Like.create({ userId, postId: id });
-    const likes1 = await Like.findAll({ where: { postId: id } });
-    const likes2 = likes1.length;
-    res.json({ likes: likes2, id });
-  } catch (error) {
-    console.log(error);
-  }
-});
+router.post('/:id/like', requireAuth, wrap(async (req, res) => {
+  const postId = parseId(req.params.id);
+  if (!postId || !(await Post.findByPk(postId))) return res.status(404).json({ error: 'Пост не найден' });
+  await Like.findOrCreate({ where: { userId: req.session.user.id, postId } });
+  const likes = await Like.count({ where: { postId } });
+  return res.json({ likes });
+}));
 
 module.exports = router;
