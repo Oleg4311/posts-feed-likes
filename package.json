@@ -39,5 +39,20 @@
     "sequelize-cli": "^6.5.2",
     "session-file-store": "^1.5.0"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "nodemon": {
+      "minimatch": "^11.0.10"
+    },
+    "sequelize": {
+      "uuid": "^11.1.1"
+    },
+    "editorconfig": {
+      "minimatch": "^11.0.10"
+    },
+    "js-beautify": {
+      "glob": "^14.0.7",
+      "minimatch": "^11.0.10"
+    }
+  }
 }
